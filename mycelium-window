@@ -1,0 +1,120 @@
+#!/usr/bin/python3
+"""HERALD globe in its own window. The page field is transparent."""
+
+import os
+import sys
+import time
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("WebKit2", "4.1")
+
+from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2
+
+APP_ID = "com.anvilrnd.mycelium"
+PAGE = "http://127.0.0.1:8787/?clear=1&t=%d" % int(time.time())
+
+
+class Mycelium(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.FLAGS_NONE)
+
+    def do_activate(self):
+        win = Gtk.ApplicationWindow(application=self, title="HERALD")
+        win.set_default_size(1100, 780)
+        win.set_decorated(False)
+        win.set_app_paintable(True)
+        visual = win.get_screen().get_rgba_visual()
+        if visual is not None:
+            win.set_visual(visual)
+        win.connect("draw", self._clear)
+
+        view = WebKit2.WebView()
+        view.set_background_color(Gdk.RGBA(0, 0, 0, 0))
+        settings = view.get_settings()
+        settings.set_enable_webgl(True)
+        settings.set_enable_javascript(True)
+        settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.ALWAYS)
+        if hasattr(settings, "set_enable_write_console_messages_to_stdout"):
+            settings.set_enable_write_console_messages_to_stdout(True)
+        view.connect("load-failed", self._load_failed)
+        view.load_uri(PAGE)
+
+        win.add(view)
+        win.show_all()
+        win.present()
+        # The float rule can miss the first frame on a tiling workspace. Place it
+        # once the surface is mapped so it opens as its own window either way.
+        GLib.timeout_add(300, self._place, win)
+
+    def _place(self, win):
+        import subprocess
+
+        addr = None
+        try:
+            import json
+            clients = json.loads(subprocess.check_output(["hyprctl", "clients", "-j"], text=True))
+            for client in clients:
+                if client.get("pid") == os.getpid() or client.get("class") == "mycelium":
+                    addr = client.get("address")
+                    break
+        except Exception:
+            addr = None
+        window = ('address:%s' % addr) if addr else 'class:mycelium'
+        for expr in (
+            'hl.dispatch(hl.dsp.window.float({ action = "on", window = "%s" }))' % window,
+            'hl.dispatch(hl.dsp.window.resize({ x = 1100, y = 780, window = "%s" }))' % window,
+            'hl.dispatch(hl.dsp.window.center({ window = "%s" }))' % window,
+        ):
+            subprocess.run(["hyprctl", "eval", expr], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return False
+
+    def _clear(self, widget, cr):
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.set_operator(0)  # CAIRO_OPERATOR_CLEAR
+        cr.paint()
+        cr.set_operator(2)  # CAIRO_OPERATOR_OVER
+        return False
+
+    def _load_failed(self, view, load_event, uri, error):
+        sys.stderr.write("mycelium: failed to load %s: %s\n" % (uri, error.message))
+        return False
+
+
+def focus_existing():
+    """A second launch focuses the open globe. The bar button uses this path."""
+    import json
+    import subprocess
+
+    try:
+        clients = json.loads(subprocess.check_output(["hyprctl", "clients", "-j"], text=True))
+    except Exception:
+        return False
+    for client in clients:
+        if client.get("class") != "mycelium":
+            continue
+        addr = client.get("address")
+        if not addr:
+            continue
+        subprocess.run(
+            ["hyprctl", "dispatch", 'hl.dsp.focus({ window = "address:%s" })' % addr],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return True
+    return False
+
+
+def main():
+    if focus_existing():
+        return 0
+    GLib.set_prgname("mycelium")
+    app = Mycelium()
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HERALD</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:ui-monospace,Menlo,Consolas,monospace;color:#5fffe0;user-select:none}
+  canvas{display:block;touch-action:none}
+  [hidden]{display:none !important}
+  #bezel{position:fixed;inset:8px;pointer-events:none;z-index:1}
+  #bezel i{position:absolute;width:16px;height:16px;border:1px solid rgba(95,255,224,.38)}
+  #bezel .tl{top:0;left:0;border-right:0;border-bottom:0}
+  #bezel .tr{top:0;right:0;border-left:0;border-bottom:0}
+  #bezel .bl{bottom:0;left:0;border-right:0;border-top:0}
+  #bezel .br{bottom:0;right:0;border-left:0;border-top:0}
+  #hud{position:fixed;top:18px;left:18px;padding:10px 12px;background:rgba(0,20,18,.72);border:1px solid rgba(95,255,224,.28);border-radius:6px;font-size:12px;line-height:1.55;pointer-events:auto;min-width:230px;z-index:2;font-variant-numeric:tabular-nums}
+  #hud b{color:#c8fff4;font-weight:600}
+  #hud .row{display:flex;justify-content:space-between;gap:14px}
+  #hud .dim{color:#2f9f8c}
+  #hud .hint{color:#1f6f62;font-size:10px;margin-top:6px;letter-spacing:.02em}
+  #h-spin{cursor:pointer}
+  #h-spin.hold{color:#ffb326}
+  #h-mode::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:#5fffe0;box-shadow:0 0 6px #5fffe0;vertical-align:1px}
+  #hud[data-link="wait"] #h-mode::before{background:#ffb326;box-shadow:0 0 6px #ffb326}
+  #hud[data-link="down"] #h-mode::before{background:#ff4d6a;box-shadow:0 0 6px #ff4d6a}
+  #h-rate{display:block;width:100%;height:26px;margin-top:4px}
+  #dock{position:fixed;top:18px;right:18px;bottom:132px;width:min(460px,42vw);z-index:2;display:flex;flex-direction:column;pointer-events:auto;overflow:hidden;background:rgba(0,16,14,.78);border:1px solid rgba(95,255,224,.28);border-radius:6px}
+  #tab-bar{display:flex;flex:none;border-bottom:1px solid rgba(95,255,224,.22)}
+  #tab-bar button{background:none;border:0;border-right:1px solid rgba(95,255,224,.14);color:#2f9f8c;font:inherit;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding:7px 12px;cursor:pointer}
+  #tab-bar button.on{color:#c8fff4;background:rgba(95,255,224,.08)}
+  #tab-panels{position:relative;flex:1;min-height:0}
+  .tab-panel{position:absolute;inset:0;overflow:auto;padding:4px 8px 8px;user-select:text}
+  .tab-panel .ln{padding:6px 0;border-bottom:1px solid rgba(95,255,224,.08)}
+  .tab-panel .meta{color:#8fd9c8;font-size:11px;line-height:1.4;white-space:pre-wrap;word-break:break-word}
+  .tab-panel .meta i{display:inline-block;width:6px;height:6px;margin-right:6px;vertical-align:1px}
+  .tab-panel .body{color:#c8fff4;font-size:12px;line-height:1.4;white-space:pre-wrap;word-break:break-word;margin-top:2px}
+  .tab-panel .wait{color:#2f9f8c;font-size:11px;padding:8px 2px}
+  #tip{position:fixed;z-index:4;pointer-events:none;transform:translate(-50%,calc(-100% - 10px));padding:3px 7px;background:rgba(0,16,14,.88);border:1px solid rgba(95,255,224,.45);border-radius:4px;font-size:11px;color:#c8fff4;white-space:nowrap}
+  #legend{display:none}
+  #meta{position:fixed;left:18px;right:18px;bottom:18px;z-index:2;pointer-events:none;
+    background:rgba(0,16,14,.82);border:1px solid rgba(95,255,224,.28);border-radius:6px;
+    padding:8px 12px 10px;font-size:11px;font-variant-numeric:tabular-nums}
+  #meta .key{color:#8fd9c8;margin-bottom:6px;pointer-events:auto}
+  #meta .key button{background:none;border:0;color:inherit;font:inherit;padding:0;margin:0 12px 0 0;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+  #meta .key button i{width:7px;height:7px;display:inline-block}
+  #meta .key button.off{opacity:.28}
+  #meta .grid{display:flex;flex-wrap:wrap;gap:8px 16px}
+  #meta .cell{min-width:78px;display:flex;flex-direction:column}
+  #meta .k{color:#2f9f8c}
+  #meta b{color:#c8fff4;font-weight:600;font-size:13px}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="bezel" aria-hidden="true"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>
+<div id="hud">
+  <div class="row"><span>HERALD</span><span><span id="h-spin" class="dim">SPIN</span> <b id="h-mode">LIVE</b></span></div>
+  <div class="row"><span class="dim">source</span><span id="h-src">connecting…</span></div>
+  <div class="row"><span class="dim">events in /s</span><span id="h-in">0</span></div>
+  <div class="row"><span class="dim">pulses /s</span><span id="h-out">0</span></div>
+  <div class="row"><span class="dim">dropped /s</span><span id="h-fold">0</span></div>
+  <div class="row"><span class="dim">queue</span><span id="h-q">0</span></div>
+  <div class="row"><span class="dim">nodes / hyphae</span><span id="h-n">0 / 0</span></div>
+  <div class="row"><span class="dim">map</span><span id="h-map">loading…</span></div>
+  <div class="row"><span class="dim">fps</span><span id="h-fps">0</span></div>
+  <div class="row" id="pin-row" hidden><span class="dim">pinned</span><b id="h-pin">—</b></div>
+  <canvas id="h-rate" width="220" height="26"></canvas>
+  <div class="hint">1–6 filter · space spin · click a node · [ ] tabs</div>
+</div>
+<aside id="dock">
+  <div id="tab-bar" role="tablist"></div>
+  <div id="tab-panels"></div>
+</aside>
+<div id="tip" hidden></div>
+<div id="meta">
+  <div class="key">
+    <button type="button" data-kind="1"><i style="background:#33ffe6"></i>note</button>
+    <button type="button" data-kind="6"><i style="background:#66ff66"></i>repost</button>
+    <button type="button" data-kind="7"><i style="background:#ff4dcc"></i>reaction</button>
+    <button type="button" data-kind="9735"><i style="background:#ffb326"></i>zap</button>
+    <button type="button" data-kind="3"><i style="background:#4d99ff"></i>follows</button>
+    <button type="button" data-kind="0"><i style="background:#99e6ff"></i>other</button>
+  </div>
+  <div class="grid">
+    <div class="cell"><span class="k">events</span><b id="m-total">0</b></div>
+    <div class="cell"><span class="k">rate</span><b id="m-rate">0/s</b></div>
+    <div class="cell"><span class="k">peak</span><b id="m-peak">0/s</b></div>
+    <div class="cell"><span class="k">uptime</span><b id="m-up">0s</b></div>
+    <div class="cell"><span class="k">notes</span><b id="m-notes">0</b></div>
+    <div class="cell"><span class="k">reactions</span><b id="m-react">0</b></div>
+    <div class="cell"><span class="k">reposts</span><b id="m-repost">0</b></div>
+    <div class="cell"><span class="k">zaps</span><b id="m-zaps">0</b></div>
+    <div class="cell"><span class="k">zap sats</span><b id="m-sats">0</b></div>
+    <div class="cell"><span class="k">follows</span><b id="m-fol">0</b></div>
+    <div class="cell"><span class="k">other</span><b id="m-other">0</b></div>
+    <div class="cell"><span class="k">links</span><b id="m-links">0</b></div>
+    <div class="cell"><span class="k">authors</span><b id="m-auth">0</b></div>
+    <div class="cell"><span class="k">hottest</span><b id="m-hot">—</b></div>
+    <div class="cell"><span class="k">lead kind</span><b id="m-lead">—</b></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ============================ CONFIG ============================ */
+const R          = 100;
+const FPS        = 30;
+const QUEUE_MAX  = 20000;
+const MAX_NODES  = 900;
+const MAX_HYPHAE = 160;
+const SEG        = 16;
+const RAD        = 4;
+const VPS        = (SEG + 1) * (RAD + 1);
+const BUILDS_PER_FRAME = 24;
+const DISPATCH_PER_FRAME = 160;
+// At the 30fps cap, OrbitControls autoRotateSpeed 0.75 is about one turn every 2.5 minutes.
+const SPIN       = 0.75;
+const GEO_URLS = [
+  'countries.geojson',
+  'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_110m_admin_0_countries.geojson',
+  'https://cdn.jsdelivr.net/gh/johan/world.geo.json@master/countries.geo.json'
+];
+const params = new URLSearchParams(location.search);
+const DEFAULT_RELAY = 'wss://nos.lol';
+const RELAY = params.get('relay') || DEFAULT_RELAY;
+// The desktop window loads ?clear=1 so the field around the globe is the desktop.
+const CLEAR = params.get('clear') === '1';
+
+/* ============================ RENDERER ============================ */
+const renderer = new THREE.WebGLRenderer({
+  antialias: false,
+  powerPreference: 'low-power',
+  alpha: CLEAR,
+  premultipliedAlpha: false
+});
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x000000, CLEAR ? 0 : 1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+if (CLEAR) {
+  const s = document.createElement('style');
+  s.textContent = 'html,body,canvas{background:transparent !important}';
+  document.head.appendChild(s);
+}
+document.body.appendChild(renderer.domElement);
+
+const scene  = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 1, 5000);
+camera.position.set(0, 90, 330);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 150; controls.maxDistance = 700;
+controls.autoRotate = true; controls.autoRotateSpeed = SPIN;
+controls.enablePan = false;
+
+const T0 = performance.now();
+const now = () => (performance.now() - T0) / 1000;
+const uTime = { value: 0 };
+
+/* ============================ HELPERS ============================ */
+function latLonToVec3(lat, lon, r, out = new THREE.Vector3()) {
+  const phi = (90 - lat) * Math.PI / 180, th = (lon + 180) * Math.PI / 180;
+  return out.set(-r * Math.sin(phi) * Math.cos(th), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(th));
+}
+function strHash(s, seed = 0x811c9dc5) {
+  let h = seed >>> 0;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return h >>> 0;
+}
+const KIND_COL = {
+  1: new THREE.Color(0.20, 1.00, 0.90), 6: new THREE.Color(0.40, 1.00, 0.40),
+  7: new THREE.Color(1.00, 0.30, 0.80), 9735: new THREE.Color(1.00, 0.70, 0.15),
+  3: new THREE.Color(0.30, 0.60, 1.00)
+};
+const DEFAULT_COL = new THREE.Color(0.6, 0.9, 1.0);
+const kindColor = k => (k === 9734 ? KIND_COL[9735] : KIND_COL[k]) || DEFAULT_COL;
+const KIND_HEX = { 1: '#33ffe6', 6: '#66ff66', 7: '#ff4dcc', 9735: '#ffb326', 3: '#4d99ff', 0: '#99e6ff' };
+const showKind = { 1: true, 6: true, 7: true, 9735: true, 3: true, 0: true };
+function kindKey(k) {
+  if (k === 9734 || k === 9735) return 9735;
+  if (k === 1 || k === 6 || k === 7 || k === 3) return k;
+  return 0;
+}
+const kindOn = k => showKind[kindKey(k)] !== false;
+// One geographic frame for land, nodes, and the sun. Equinox noon UTC
+// (lat 0, lon 0) maps to +X: phi=90°, th=180° → (1, 0, 0).
+const sunVec = new THREE.Vector3(1, 0, 0);
+const uSun = { value: sunVec };
+function placeSun() {
+  const d = new Date();
+  const n = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 0)) / 86400000;
+  const decl = 23.44 * Math.sin(((360 * (284 + n)) / 365) * Math.PI / 180);
+  const hours = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+  latLonToVec3(decl, -15 * (hours - 12), 1, sunVec);
+}
+placeSun();
+
+/* ============================ GLOBE ============================ */
+const coreMat = new THREE.ShaderMaterial({
+  uniforms: { uSun },
+  vertexShader: `
+    varying vec3 vObj;
+    void main(){
+      vObj = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform vec3 uSun;
+    varying vec3 vObj;
+    void main(){
+      vec3 n = normalize(vObj);
+      float nd = dot(n, uSun);
+      float day = smoothstep(-0.06, 0.42, nd);
+      float term = exp(-nd * nd * 90.0);
+      vec3 col = mix(vec3(0.0, 0.010, 0.014), vec3(0.012, 0.042, 0.046), day);
+      col += vec3(0.16, 0.09, 0.03) * term;
+      col += vec3(0.0, 0.008, 0.010) * (0.5 + 0.5 * sin(vObj.y * 0.42)) * day;
+      gl_FragColor = vec4(col, 1.0);
+    }`
+});
+const core = new THREE.Mesh(new THREE.SphereGeometry(R * 0.998, 64, 40), coreMat);
+core.renderOrder = 0; scene.add(core);
+
+const shellMat = new THREE.ShaderMaterial({
+  uniforms: { uTime, uSun, uColor: { value: new THREE.Color(0.25, 1.0, 0.88) }, uPow: { value: 2.8 }, uIntensity: { value: 1.15 } },
+  vertexShader: `
+    varying vec3 vN; varying vec3 vV; varying float vY; varying vec3 vObjN;
+    void main(){
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vN = normalize(normalMatrix * normal);
+      vV = normalize(-mv.xyz);
+      vY = position.y;
+      vObjN = normal;
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    uniform float uTime; uniform vec3 uColor; uniform float uPow; uniform float uIntensity; uniform vec3 uSun;
+    varying vec3 vN; varying vec3 vV; varying float vY; varying vec3 vObjN;
+    void main(){
+      float f = pow(1.0 - max(dot(normalize(vN), normalize(vV)), 0.0), uPow);
+      float scan = 0.82 + 0.18 * sin(vY * 0.9 - uTime * 1.6);
+      float lit = 0.4 + 0.6 * smoothstep(-0.35, 0.55, dot(normalize(vObjN), uSun));
+      gl_FragColor = vec4(uColor * f * uIntensity * scan * lit, f * lit);
+    }`,
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide
+});
+const shell = new THREE.Mesh(new THREE.SphereGeometry(R * 1.07, 40, 28), shellMat);
+shell.renderOrder = 5; scene.add(shell);
+
+(function graticule() {
+  const pts = [], v = new THREE.Vector3(), r = R * 1.002;
+  for (let lat = -75; lat <= 75; lat += 15) for (let lon = -180; lon < 180; lon += 6) {
+    pts.push(...latLonToVec3(lat, lon, r, v).toArray(), ...latLonToVec3(lat, lon + 6, r, v).toArray());
+  }
+  for (let lon = -180; lon < 180; lon += 15) for (let lat = -90; lat < 90; lat += 6) {
+    pts.push(...latLonToVec3(lat, lon, r, v).toArray(), ...latLonToVec3(lat + 6, lon, r, v).toArray());
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x0e6d63, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
+  l.renderOrder = 1; scene.add(l);
+})();
+
+/* ============================ EXTRUDED LAND ============================ */
+let landPts = null;
+async function loadGeo() {
+  for (const url of GEO_URLS) {
+    try { const r = await fetch(url); if (r.ok) return await r.json(); } catch (e) { /* try next */ }
+  }
+  return null;
+}
+function buildMap(geo) {
+  const H = R * 0.012, Rb = R, Rt = R + H;
+  const tris = [], coast = [], land = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const pushV = (lon, lat, r) => { latLonToVec3(lat, lon, r, a); tris.push(a.x, a.y, a.z); };
+
+  function subdiv(p, q, s, depth) {
+    const e = Math.max(Math.hypot(p.x - q.x, p.y - q.y), Math.hypot(q.x - s.x, q.y - s.y), Math.hypot(s.x - p.x, s.y - p.y));
+    if (e > 12 && depth < 3) {
+      const pq = new THREE.Vector2((p.x + q.x) / 2, (p.y + q.y) / 2);
+      const qs = new THREE.Vector2((q.x + s.x) / 2, (q.y + s.y) / 2);
+      const sp = new THREE.Vector2((s.x + p.x) / 2, (s.y + p.y) / 2);
+      subdiv(p, pq, sp, depth + 1); subdiv(pq, q, qs, depth + 1); subdiv(sp, qs, s, depth + 1); subdiv(pq, qs, sp, depth + 1);
+      return;
+    }
+    pushV(p.x, p.y, Rt); pushV(q.x, q.y, Rt); pushV(s.x, s.y, Rt);
+  }
+  function wall(p, q) {
+    pushV(p.x, p.y, Rb); pushV(q.x, q.y, Rb); pushV(q.x, q.y, Rt);
+    pushV(p.x, p.y, Rb); pushV(q.x, q.y, Rt); pushV(p.x, p.y, Rt);
+    latLonToVec3(p.y, p.x, Rt + 0.06, b); latLonToVec3(q.y, q.x, Rt + 0.06, c);
+    coast.push(b.x, b.y, b.z, c.x, c.y, c.z);
+  }
+  function addPoly(poly) {
+    const rings = poly.map(r => {
+      const pts = r.map(co => new THREE.Vector2(co[0], co[1]));
+      if (pts.length > 1 && pts[0].equals(pts[pts.length - 1])) pts.pop();
+      return pts;
+    }).filter(r => r.length >= 3);
+    if (!rings.length) return;
+    let jumps = false;
+    for (const ring of rings) for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length];
+      if (Math.abs(p.x - q.x) > 180 && Math.abs(p.y) < 89) jumps = true;
+    }
+    if (!jumps) {
+      try {
+        const faces = THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1));
+        const all = rings[0].concat(...rings.slice(1));
+        for (const f of faces) subdiv(all[f[0]], all[f[1]], all[f[2]], 0);
+      } catch (e) { /* bad ring, walls only */ }
+    }
+    for (const ring of rings) for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length];
+      if (Math.abs(p.x - q.x) > 180) continue;
+      wall(p, q);
+      if (p.y > -58 && (i & 1) === 0) land.push(p.x, p.y);
+    }
+  }
+  for (const f of geo.features || []) {
+    const g = f.geometry; if (!g) continue;
+    const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    for (const p of polys) addPoly(p);
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3));
+  const mapMesh = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({
+    color: 0x0d4f48, side: THREE.DoubleSide
+  }));
+  mapMesh.renderOrder = 1; scene.add(mapMesh);
+
+  const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(coast, 3));
+  const cl = new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: 0x3fffe0, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+  cl.renderOrder = 2; scene.add(cl);
+  landPts = new Float32Array(land);
+  buildNightLights();
+  return tris.length / 9;
+}
+// Coast samples, lit only on the night side of placeSun(). Same radius frame as the land mesh.
+function buildNightLights() {
+  if (!landPts || landPts.length < 4) return;
+  const pairs = landPts.length / 2;
+  const step = Math.max(1, Math.floor(pairs / 320));
+  const pts = [];
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pairs; i += step) {
+    const o = i * 2;
+    latLonToVec3(landPts[o + 1], landPts[o], R + R * 0.012 + 0.45, v);
+    pts.push(v.x, v.y, v.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uSun, uPx: { value: renderer.getPixelRatio() } },
+    vertexShader: `
+      uniform float uPx; uniform vec3 uSun;
+      varying float vNight;
+      void main(){
+        vec3 n = normalize(position);
+        vNight = smoothstep(0.02, -0.55, dot(n, uSun));
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = 1.7 * uPx * (300.0 / -mv.z);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying float vNight;
+      void main(){
+        if (vNight < 0.03) discard;
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        if (r > 1.0) discard;
+        float g = exp(-r * r * 6.0) * vNight;
+        gl_FragColor = vec4(vec3(1.0, 0.78, 0.55) * g * 0.22, 1.0);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true
+  });
+  const lights = new THREE.Points(g, mat);
+  lights.frustumCulled = false;
+  lights.renderOrder = 2;
+  scene.add(lights);
+}
+
+/* ============================ NODES ============================ */
+const nPos   = new Float32Array(MAX_NODES * 3);
+const nFlash = new Float32Array(MAX_NODES).fill(-1e6);
+const nBirth = new Float32Array(MAX_NODES).fill(-1);
+const nSize  = new Float32Array(MAX_NODES);
+const nCol   = new Float32Array(MAX_NODES * 3);
+for (let i = 0; i < MAX_NODES; i++) { nCol[i * 3] = 0.35; nCol[i * 3 + 1] = 1; nCol[i * 3 + 2] = 0.85; }
+const nodeIdx = new Map(), nodeKey = new Array(MAX_NODES).fill(null), nodeLast = new Float64Array(MAX_NODES);
+const nodeDir = Array.from({ length: MAX_NODES }, () => new THREE.Vector3());
+let nodeCount = 0;
+let seatMin = Infinity, seatMax = -1, pulseMin = Infinity, pulseMax = -1;
+
+const nodeGeom = new THREE.BufferGeometry();
+nodeGeom.setAttribute('position', new THREE.BufferAttribute(nPos, 3).setUsage(THREE.DynamicDrawUsage));
+nodeGeom.setAttribute('aFlash', new THREE.BufferAttribute(nFlash, 1).setUsage(THREE.DynamicDrawUsage));
+nodeGeom.setAttribute('aBirth', new THREE.BufferAttribute(nBirth, 1).setUsage(THREE.DynamicDrawUsage));
+nodeGeom.setAttribute('aSize', new THREE.BufferAttribute(nSize, 1).setUsage(THREE.DynamicDrawUsage));
+nodeGeom.setAttribute('aColor', new THREE.BufferAttribute(nCol, 3).setUsage(THREE.DynamicDrawUsage));
+// The first transparent sort runs before any author is seated, and Three caches
+// that empty sphere for good. Picking tests the sphere before the points, so
+// pin it to the globe the nodes actually live on.
+nodeGeom.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R * 1.25);
+const nodeMat = new THREE.ShaderMaterial({
+  uniforms: { uTime, uPx: { value: renderer.getPixelRatio() } },
+  vertexShader: `
+    attribute float aFlash; attribute float aBirth; attribute float aSize; attribute vec3 aColor;
+    uniform float uTime; uniform float uPx;
+    varying float vF; varying float vA; varying vec3 vColor;
+    void main(){
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      float df = uTime - aFlash;
+      vF = df >= 0.0 ? exp(-df * 2.5) : 0.0;
+      vA = step(0.0, aBirth) * clamp((uTime - aBirth) / 0.6, 0.0, 1.0);
+      vColor = aColor;
+      gl_PointSize = (aSize + vF * 6.0) * uPx * (300.0 / -mv.z) * step(0.0, aBirth);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    varying float vF; varying float vA; varying vec3 vColor;
+    void main(){
+      vec2 c = gl_PointCoord - 0.5; float r = length(c) * 2.0;
+      if (r > 1.0) discard;
+      float coreI = exp(-r * r * 8.0);
+      float ring = smoothstep(0.7, 0.82, r) * (1.0 - smoothstep(0.82, 1.0, r));
+      vec3 col = vColor * (coreI * 0.9 + ring * 0.35) + vec3(1.0, 0.95, 0.85) * vF * coreI * 1.5;
+      gl_FragColor = vec4(col * vA, 1.0);
+    }`,
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+});
+const nodePoints = new THREE.Points(nodeGeom, nodeMat);
+nodePoints.frustumCulled = false; nodePoints.renderOrder = 3; scene.add(nodePoints);
+
+function seatPubkey(pk) {
+  const hex = /^[0-9a-f]{16}/i.test(pk);
+  const h1 = hex ? parseInt(pk.slice(0, 8), 16) >>> 0 : strHash(pk);
+  const h2 = hex ? parseInt(pk.slice(8, 16), 16) >>> 0 : strHash(pk, 0x9e3779b9);
+  let lat, lon;
+  if (landPts && landPts.length > 2) {
+    const k = (h1 % (landPts.length / 2)) * 2;
+    lon = landPts[k] + (((h2 & 0xffff) / 65535) - 0.5) * 3.0;
+    lat = landPts[k + 1] + (((h2 >>> 16) / 65535) - 0.5) * 2.0;
+  } else {
+    lat = Math.asin(2 * (h1 / 4294967295) - 1) * 180 / Math.PI;
+    lon = (h2 / 4294967295) * 360 - 180;
+  }
+  return { lat, lon, h: h1 };
+}
+function evictNode(i) {
+  nodeIdx.delete(nodeKey[i]); nodeKey[i] = null;
+  for (let s = 0; s < usedSlots; s++) if (slotA[s] === i || slotB[s] === i) killSlot(s);
+}
+function getNode(pk, t) {
+  let i = nodeIdx.get(pk);
+  if (i !== undefined) { nodeLast[i] = t; return i; }
+  if (nodeCount < MAX_NODES) i = nodeCount++;
+  else {
+    let best = 0, bt = Infinity;
+    for (let k = 0; k < MAX_NODES; k++) if (nodeLast[k] < bt) { bt = nodeLast[k]; best = k; }
+    i = best; evictNode(i);
+  }
+  const s = seatPubkey(pk);
+  const v = latLonToVec3(s.lat, s.lon, R * 1.014);
+  nPos[i * 3] = v.x; nPos[i * 3 + 1] = v.y; nPos[i * 3 + 2] = v.z;
+  nodeDir[i].copy(v).normalize();
+  nBirth[i] = t; nFlash[i] = -1e6; nSize[i] = 2.0 + (s.h % 100) / 70;
+  nCol[i * 3] = 0.35; nCol[i * 3 + 1] = 1; nCol[i * 3 + 2] = 0.85;
+  nodeIdx.set(pk, i); nodeKey[i] = pk; nodeLast[i] = t;
+  if (i < seatMin) seatMin = i;
+  if (i > seatMax) seatMax = i;
+  return i;
+}
+
+/* ============================ HYPHAE ============================ */
+const hPos  = new Float32Array(MAX_HYPHAE * VPS * 3);
+const hNrm  = new Float32Array(MAX_HYPHAE * VPS * 3);
+const hT    = new Float32Array(MAX_HYPHAE * VPS);
+const hSlot = new Float32Array(MAX_HYPHAE * VPS);
+let hIndex, indexPerSlot = 1;
+{
+  const tmpl = new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 0, 0)), SEG, 1, RAD, false);
+  const ti = tmpl.index.array, tu = tmpl.attributes.uv.array;
+  hIndex = new Uint32Array(MAX_HYPHAE * ti.length);
+  indexPerSlot = ti.length;
+  for (let s = 0; s < MAX_HYPHAE; s++) {
+    const io = s * ti.length, vo = s * VPS;
+    for (let k = 0; k < ti.length; k++) hIndex[io + k] = ti[k] + vo;
+    for (let v = 0; v < VPS; v++) { hT[vo + v] = tu[v * 2]; hSlot[vo + v] = s; }
+  }
+  tmpl.dispose();
+}
+const hGeom = new THREE.BufferGeometry();
+const hPosAttr = new THREE.BufferAttribute(hPos, 3).setUsage(THREE.DynamicDrawUsage);
+const hNrmAttr = new THREE.BufferAttribute(hNrm, 3).setUsage(THREE.DynamicDrawUsage);
+hGeom.setAttribute('position', hPosAttr);
+hGeom.setAttribute('normal', hNrmAttr);
+hGeom.setAttribute('aT', new THREE.BufferAttribute(hT, 1));
+hGeom.setAttribute('aSlot', new THREE.BufferAttribute(hSlot, 1));
+hGeom.setIndex(new THREE.BufferAttribute(hIndex, 1));
+hGeom.setDrawRange(0, 0);
+
+const D = new Float32Array(MAX_HYPHAE * 2 * 4);
+for (let s = 0; s < MAX_HYPHAE; s++) { D[s * 8] = -1e6; D[s * 8 + 1] = 1; D[s * 8 + 2] = -1; D[s * 8 + 3] = 1; D[s * 8 + 7] = -1e6; }
+const dataTex = new THREE.DataTexture(D, MAX_HYPHAE * 2, 1, THREE.RGBAFormat, THREE.FloatType);
+dataTex.magFilter = dataTex.minFilter = THREE.NearestFilter; dataTex.generateMipmaps = false; dataTex.needsUpdate = true;
+
+const hyphaMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uTime, uData: { value: dataTex }, uTexW: { value: MAX_HYPHAE * 2 },
+    uBaseR: { value: R * 0.0048 }, uTipR: { value: R * 0.0007 }
+  },
+  vertexShader: `
+    attribute float aT; attribute float aSlot;
+    uniform sampler2D uData; uniform float uTexW; uniform float uTime; uniform float uBaseR; uniform float uTipR;
+    varying float vT; varying float vProg; varying float vW; varying float vAct; varying float vRim; varying float vAlive; varying vec3 vCol;
+    void main(){
+      vec4 d0 = texture2D(uData, vec2((aSlot * 2.0 + 0.5) / uTexW, 0.5));
+      vec4 d1 = texture2D(uData, vec2((aSlot * 2.0 + 1.5) / uTexW, 0.5));
+      float alive = step(0.0, d0.z);
+      float grow  = clamp((uTime - d0.z) / 0.8, 0.0, 1.0);
+      float reach = 1.0 - smoothstep(grow - 0.04, grow, aT);
+      float prog  = (uTime - d0.x) / d0.y;
+      float w     = clamp(1.0 + 0.35 * log2(max(d0.w, 1.0)), 1.0, 3.0);
+      float taper = mix(uBaseR, uTipR, pow(aT, 0.7));
+      float dd    = aT - prog;
+      float bulge = exp(-dd * dd * 900.0) * uBaseR * 0.9 * w * step(0.0, prog) * step(prog, 1.05);
+      float r     = (taper + bulge) * alive * reach;
+      vec3 p = position + normal * r;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      vec3 n  = normalize(normalMatrix * normal);
+      vRim  = 1.0 - abs(dot(n, normalize(-mv.xyz)));
+      vT = aT; vProg = prog; vW = w; vCol = d1.rgb; vAlive = alive * reach;
+      vAct = 0.25 + 0.75 * exp(-(uTime - d1.w) / 25.0);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    uniform float uTime;
+    varying float vT; varying float vProg; varying float vW; varying float vAct; varying float vRim; varying float vAlive; varying vec3 vCol;
+    void main(){
+      if (vAlive < 0.01) discard;
+      float breathe = 0.5 + 0.5 * sin(vT * 28.0 - uTime * 1.7);
+      vec3 col = vCol * (0.05 + 0.10 * vAct) * (0.6 + 0.4 * breathe) + vCol * vRim * 0.10 * vAct;
+      float head = 0.0;
+      if (vProg > -0.05 && vProg < 1.1) {
+        float d = vT - vProg;
+        head = exp(-d * d * 1600.0);
+        float wave = d < 0.0 ? exp(d * 10.0) * (0.55 + 0.45 * sin(d * 90.0 + uTime * 14.0)) : 0.0;
+        col += vCol * wave * 0.9 * vW;
+      }
+      vec3 tipCol = mix(vCol, vec3(1.0), 0.55) * 1.8 * vW;
+      if (head > 0.3) gl_FragColor = vec4(col / head + tipCol, head);
+      else            gl_FragColor = vec4(col + tipCol * head, 1.0);
+    }`,
+  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true
+});
+const hyphae = new THREE.Mesh(hGeom, hyphaMat);
+hyphae.frustumCulled = false; hyphae.renderOrder = 4; scene.add(hyphae);
+
+class HyphaArc extends THREE.Curve {
+  constructor() {
+    super();
+    this.a = new THREE.Vector3();
+    this.b = new THREE.Vector3();
+    this.perp = new THREE.Vector3();
+    this.ang = 0; this.lift = 0; this.seed = 0;
+  }
+  set(a, b, seed) {
+    this.a.copy(a).normalize();
+    this.b.copy(b).normalize();
+    if (this.a.angleTo(this.b) > 3.1) {
+      this.b.x += 0.03; this.b.y += 0.05; this.b.z -= 0.02;
+      this.b.normalize();
+    }
+    this.ang = this.a.angleTo(this.b);
+    this.perp.crossVectors(this.a, this.b);
+    if (this.perp.lengthSq() < 1e-8) this.perp.set(0, 1, 0);
+    this.perp.normalize();
+    this.lift = 0.03 + 0.22 * this.ang / Math.PI;
+    this.seed = seed;
+    return this;
+  }
+  getPoint(t, target) {
+    const s = Math.sin(this.ang);
+    if (s < 1e-5) target.copy(this.a);
+    else target.copy(this.a).multiplyScalar(Math.sin((1 - t) * this.ang) / s).addScaledVector(this.b, Math.sin(t * this.ang) / s);
+    const arch = Math.sin(Math.PI * t);
+    target.normalize().multiplyScalar(R * (1.014 + this.lift * arch));
+    target.addScaledVector(this.perp, R * 0.018 * arch * Math.sin(t * 7.0 + this.seed));
+    return target;
+  }
+}
+
+const edges = new Map();
+const slotKey = new Array(MAX_HYPHAE).fill(null);
+const slotA = new Int32Array(MAX_HYPHAE).fill(-1), slotB = new Int32Array(MAX_HYPHAE).fill(-1);
+const slotLast = new Float64Array(MAX_HYPHAE).fill(-Infinity);
+const slotDur = new Float32Array(MAX_HYPHAE).fill(1);
+let usedSlots = 0, liveHyphae = 0, texDirty = false, dirtyMin = Infinity, dirtyMax = -1;
+
+function killSlot(s) {
+  if (slotKey[s] !== null) { edges.delete(slotKey[s]); slotKey[s] = null; liveHyphae--; }
+  slotA[s] = slotB[s] = -1; slotLast[s] = -Infinity;
+  D[s * 8 + 2] = -1; texDirty = true;
+}
+function allocSlot() {
+  if (usedSlots < MAX_HYPHAE) {
+    const s = usedSlots++;
+    hGeom.setDrawRange(0, usedSlots * indexPerSlot);
+    return s;
+  }
+  let best = 0, bt = Infinity;
+  for (let s = 0; s < MAX_HYPHAE; s++) if (slotLast[s] < bt) { bt = slotLast[s]; best = s; }
+  killSlot(best); return best;
+}
+// One arc and one Frenet frame, reused for every hypha. The ring is written
+// straight into the pool: centerline in hPos, radial normal in hNrm.
+const arc = new HyphaArc();
+const framesT = Array.from({ length: SEG + 1 }, () => new THREE.Vector3());
+const framesN = Array.from({ length: SEG + 1 }, () => new THREE.Vector3());
+const framesB = Array.from({ length: SEG + 1 }, () => new THREE.Vector3());
+const _axis = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _p = new THREE.Vector3();
+const _side = new THREE.Vector3();
+const _radial = new THREE.Vector3();
+
+function frameTube() {
+  for (let i = 0; i <= SEG; i++) {
+    const t = i / SEG;
+    arc.getPoint(Math.max(0, t - 0.001), _p);
+    arc.getPoint(Math.min(1, t + 0.001), framesT[i]);
+    framesT[i].sub(_p);
+    if (framesT[i].lengthSq() < 1e-12) framesT[i].copy(arc.b).sub(arc.a);
+    framesT[i].normalize();
+  }
+  const t0 = framesT[0];
+  let min = Infinity;
+  _side.set(1, 0, 0);
+  if (Math.abs(t0.x) <= min) { min = Math.abs(t0.x); _side.set(1, 0, 0); }
+  if (Math.abs(t0.y) <= min) { min = Math.abs(t0.y); _side.set(0, 1, 0); }
+  if (Math.abs(t0.z) <= min) _side.set(0, 0, 1);
+  _axis.crossVectors(t0, _side).normalize();
+  framesN[0].crossVectors(t0, _axis);
+  framesB[0].crossVectors(t0, framesN[0]);
+  for (let i = 1; i <= SEG; i++) {
+    framesN[i].copy(framesN[i - 1]);
+    _axis.crossVectors(framesT[i - 1], framesT[i]);
+    if (_axis.length() > 1e-6) {
+      _axis.normalize();
+      const theta = Math.acos(Math.max(-1, Math.min(1, framesT[i - 1].dot(framesT[i]))));
+      _q.setFromAxisAngle(_axis, theta);
+      framesN[i].applyQuaternion(_q);
+    }
+    framesB[i].crossVectors(framesT[i], framesN[i]);
+  }
+}
+function buildTube(s, a, b) {
+  arc.set(nodeDir[a], nodeDir[b], (a * 13 + b * 7) % 628 / 100);
+  frameTube();
+  const o = s * VPS * 3;
+  const stride = RAD + 1;
+  for (let i = 0; i <= SEG; i++) {
+    arc.getPoint(i / SEG, _p);
+    const N = framesN[i], B = framesB[i];
+    for (let j = 0; j <= RAD; j++) {
+      const v = j / RAD * Math.PI * 2;
+      const cos = -Math.cos(v), sin = Math.sin(v);
+      _radial.set(cos * N.x + sin * B.x, cos * N.y + sin * B.y, cos * N.z + sin * B.z).normalize();
+      const vi = (i * stride + j) * 3;
+      hPos[o + vi] = _p.x; hPos[o + vi + 1] = _p.y; hPos[o + vi + 2] = _p.z;
+      hNrm[o + vi] = _radial.x; hNrm[o + vi + 1] = _radial.y; hNrm[o + vi + 2] = _radial.z;
+    }
+  }
+  dirtyMin = Math.min(dirtyMin, s); dirtyMax = Math.max(dirtyMax, s);
+  return 0.9 + arc.ang * 0.9;
+}
+function setRange(attr, offset, count) {
+  if (attr.addUpdateRange) { attr.clearUpdateRanges(); attr.addUpdateRange(offset, count); }
+  else attr.updateRange = { offset, count };
+  attr.needsUpdate = true;
+}
+
+/* ============================ EVENT PIPELINE ============================ */
+// Fixed ring. Array.shift on a 20k list was the other half of the frame spike.
+const qPk = new Array(QUEUE_MAX);
+const qTarget = new Array(QUEUE_MAX);
+const qKind = new Int32Array(QUEUE_MAX);
+let qh = 0, qt = 0, qn = 0;
+const stats = { in: 0, out: 0, fold: 0 };
+let buildsLeft = 0;
+
+function markPulse(i) {
+  if (i < pulseMin) pulseMin = i;
+  if (i > pulseMax) pulseMax = i;
+}
+function ingest(pk, target, kind) {
+  stats.in++;
+  if (qn >= QUEUE_MAX) { qh = (qh + 1) % QUEUE_MAX; qn--; stats.fold++; }
+  qPk[qt] = pk; qTarget[qt] = target; qKind[qt] = kind | 0;
+  qt = (qt + 1) % QUEUE_MAX; qn++;
+}
+function qdrop() {
+  qPk[qh] = qTarget[qh] = null;
+  qh = (qh + 1) % QUEUE_MAX; qn--;
+}
+function paintNode(i, col) {
+  nCol[i * 3] = col.r; nCol[i * 3 + 1] = col.g; nCol[i * 3 + 2] = col.b;
+}
+function dispatch(pk, target, kind, t) {
+  const a = getNode(pk, t);
+  const col = kindColor(kind);
+  // No invented counterparty. A note with no p-tag is still shown, as a flash on its author.
+  if (!target || target === pk) {
+    paintNode(a, col);
+    nFlash[a] = t;
+    nSize[a] = Math.min(nSize[a] + (kind === 9735 || kind === 9734 ? 0.45 : 0.08), 7.5);
+    markPulse(a);
+    return true;
+  }
+  const b = getNode(target, t);
+  if (a === b || nodeKey[a] !== pk) return true;
+  const key = a + '>' + b;
+  let s = edges.get(key);
+  if (s === undefined) {
+    if (buildsLeft <= 0) return false;
+    buildsLeft--;
+    s = allocSlot();
+    slotDur[s] = buildTube(s, a, b);
+    edges.set(key, s); slotKey[s] = key; slotA[s] = a; slotB[s] = b; liveHyphae++;
+    const o = s * 8;
+    D[o] = t; D[o + 1] = slotDur[s]; D[o + 2] = t; D[o + 3] = 1;
+  } else {
+    const o = s * 8;
+    D[o] = t; D[o + 3] = 1;
+  }
+  const o = s * 8;
+  D[o + 4] = col.r; D[o + 5] = col.g; D[o + 6] = col.b; D[o + 7] = t;
+  paintNode(a, col); paintNode(b, col);
+  slotLast[s] = t; texDirty = true;
+  nFlash[a] = t; nFlash[b] = t + slotDur[s];
+  nSize[a] = Math.min(nSize[a] + 0.05, 6.0); nSize[b] = Math.min(nSize[b] + 0.12, 7.5);
+  markPulse(a); markPulse(b);
+  return true;
+}
+function pump(t) {
+  buildsLeft = BUILDS_PER_FRAME;
+  let k = 0;
+  while (k < DISPATCH_PER_FRAME && qn) {
+    if (!dispatch(qPk[qh], qTarget[qh], qKind[qh], t + k * 0.003)) break;
+    qdrop();
+    k++;
+    stats.out++;
+  }
+}
+function resetQueue() {
+  qPk.fill(null); qTarget.fill(null);
+  qh = qt = qn = 0;
+}
+
+/* ============================ SOURCES ============================ */
+let ws = null, liveWanted = false, backoff = 1000;
+const SEEN_MAX = 6000;
+const seen = new Set();
+const seenQ = new Array(SEEN_MAX);
+let seenN = 0, seenI = 0;
+function remember(id) {
+  if (!id || seen.has(id)) return false;
+  if (seenN === SEEN_MAX) seen.delete(seenQ[seenI]);
+  else seenN++;
+  seenQ[seenI] = id;
+  seen.add(id);
+  seenI = (seenI + 1) % SEEN_MAX;
+  return true;
+}
+const HEX64 = /^[0-9a-f]{64}$/i;
+const meta = {
+  total: 0, notes: 0, reactions: 0, reposts: 0, zaps: 0, follows: 0, other: 0,
+  sats: 0, links: 0, peak: 0, hotPk: '', hotN: 0,
+  authors: new Map(), kinds: new Map()
+};
+const SOCIAL = new Set([1, 3, 4, 6, 7, 9734, 9735]);
+function zapSats(ev) {
+  const tags = ev.tags || [];
+  for (let i = 0; i < tags.length; i++) {
+    if (tags[i][0] !== 'amount') continue;
+    const ms = Number(tags[i][1]);
+    if (ms > 0) return ms / 1000;
+  }
+  return 0;
+}
+function noteMeta(ev, nLinks) {
+  meta.total++;
+  const k = ev.kind | 0;
+  if (k === 1) meta.notes++;
+  else if (k === 7) meta.reactions++;
+  else if (k === 6) meta.reposts++;
+  else if (k === 9735 || k === 9734) { meta.zaps++; meta.sats += zapSats(ev); }
+  else if (k === 3) meta.follows++;
+  else meta.other++;
+  meta.links += nLinks;
+  meta.kinds.set(k, (meta.kinds.get(k) || 0) + 1);
+  const pk = ev.pubkey;
+  if (meta.authors.size < 4000 || meta.authors.has(pk)) {
+    const n = (meta.authors.get(pk) || 0) + 1;
+    meta.authors.set(pk, n);
+    if (n > meta.hotN) { meta.hotN = n; meta.hotPk = pk; }
+  }
+}
+function fmtCount(n) {
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'm';
+  if (n >= 10000) return (n / 1000).toFixed(1) + 'k';
+  return String(Math.round(n));
+}
+function fmtUptime(ms) {
+  const s = Math.floor(ms / 1000);
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  if (h) return h + 'h ' + (m % 60) + 'm';
+  if (m) return m + 'm ' + (s % 60) + 's';
+  return s + 's';
+}
+function paintMeta(rate) {
+  if (rate > meta.peak) meta.peak = rate;
+  let leadK = 0, leadN = 0;
+  meta.kinds.forEach((n, k) => { if (!SOCIAL.has(k) && n > leadN) { leadN = n; leadK = k; } });
+  $('m-total').textContent = fmtCount(meta.total);
+  $('m-rate').textContent = rate + '/s';
+  $('m-peak').textContent = meta.peak + '/s';
+  $('m-up').textContent = fmtUptime(performance.now() - T0);
+  $('m-notes').textContent = fmtCount(meta.notes);
+  $('m-react').textContent = fmtCount(meta.reactions);
+  $('m-repost').textContent = fmtCount(meta.reposts);
+  $('m-zaps').textContent = fmtCount(meta.zaps);
+  $('m-sats').textContent = fmtCount(meta.sats);
+  $('m-fol').textContent = fmtCount(meta.follows);
+  $('m-other').textContent = fmtCount(meta.other);
+  $('m-links').textContent = fmtCount(meta.links);
+  $('m-auth').textContent = fmtCount(meta.authors.size);
+  $('m-hot').textContent = meta.hotPk ? meta.hotPk.slice(0, 8) + ' · ' + meta.hotN : '—';
+  $('m-lead').textContent = leadN ? leadK + ' · ' + fmtCount(leadN) : '—';
+}
+function esc(s) {
+  return String(s).replace(/[&<>]/g, c => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'));
+}
+function clipTo(s, n) {
+  const t = String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+  return t.length > n ? t.slice(0, n - 1) + '…' : t;
+}
+function tagBrief(tags) {
+  if (!tags || !tags.length) return '';
+  const names = [];
+  const seen = new Map();
+  for (let i = 0; i < tags.length; i++) {
+    const name = String((tags[i] && tags[i][0]) || '?').replace(/[^\w:-]/g, '').slice(0, 16) || '?';
+    const j = seen.get(name);
+    if (j === undefined) { seen.set(name, names.length); names.push([name, 1]); }
+    else names[j][1]++;
+  }
+  let s = '';
+  for (let i = 0; i < names.length && i < 8; i++) s += (s ? ' ' : '') + names[i][0] + (names[i][1] > 1 ? names[i][1] : '');
+  if (names.length > 8) s += ' +' + (names.length - 8);
+  return s;
+}
+function clock(sec) {
+  const d = new Date((sec > 0 ? sec : Date.now() / 1000) * 1000);
+  const p = n => String(n).padStart(2, '0');
+  return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+const KIND_NAME = { 1: 'note', 3: 'follows', 6: 'repost', 7: 'reaction', 9734: 'zap request', 9735: 'zap' };
+function wallText(ev, nLinks, k) {
+  const body = clipTo(ev.content, 420);
+  if (k === 9735 || k === 9734) {
+    const s = zapSats(ev);
+    const head = s ? fmtCount(s) + ' sats' : (k === 9734 ? 'zap request' : 'zap');
+    return body ? head + '\n' + body : head;
+  }
+  if (k === 3) {
+    const head = nLinks ? 'followed ' + nLinks : 'contacts';
+    return body ? head + '\n' + body : head;
+  }
+  return body;
+}
+
+/* ============================ TABS ============================ */
+// addTab(id, label, onShow) registers a panel. selectTab shows one and calls
+// its onShow. cycleTab moves by a step. The wall is the first tab; later
+// panels are another addTab call.
+const tabs = [];
+function addTab(id, label, onShow) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.dataset.tab = id;
+  btn.textContent = label;
+  btn.setAttribute('role', 'tab');
+  btn.setAttribute('aria-selected', 'false');
+  const panel = document.createElement('div');
+  panel.className = 'tab-panel';
+  panel.id = 'tab-' + id;
+  panel.setAttribute('role', 'tabpanel');
+  panel.hidden = true;
+  $('tab-bar').appendChild(btn);
+  $('tab-panels').appendChild(panel);
+  const rec = { id, label, btn, panel, onShow, active: false };
+  tabs.push(rec);
+  btn.addEventListener('click', () => selectTab(id));
+  if (tabs.length === 1) selectTab(id);
+  return rec;
+}
+function tabById(id) {
+  for (let i = 0; i < tabs.length; i++) if (tabs[i].id === id) return tabs[i];
+  return null;
+}
+function selectTab(id) {
+  for (let i = 0; i < tabs.length; i++) {
+    const t = tabs[i];
+    const on = t.id === id;
+    t.active = on;
+    t.btn.classList.toggle('on', on);
+    t.btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    t.panel.hidden = !on;
+    if (on && t.onShow) t.onShow();
+  }
+}
+function cycleTab(step) {
+  if (tabs.length < 2) return;
+  let i = 0;
+  for (let k = 0; k < tabs.length; k++) if (tabs[k].active) i = k;
+  selectTab(tabs[(i + step + tabs.length) % tabs.length].id);
+}
+
+const WALL_N = 100;
+const wall = new Array(WALL_N);
+let wallI = 0, wallFill = 0, wallSeq = 0, wallDirty = false, wallDrawAt = 0;
+function wallArticle(it) {
+  const name = KIND_NAME[it.k] || ('kind ' + it.k);
+  let html = '<article class="ln" data-seq="' + it.seq + '"><div class="meta"><i style="background:' + (KIND_HEX[it.key] || KIND_HEX[0]) + '"></i>'
+    + esc(clock(it.t)) + '  ' + it.k + ' ' + esc(name)
+    + '  ' + esc(it.pk) + '  ' + esc(it.id)
+    + (it.tags ? '  ' + esc(it.tags) : '')
+    + '</div>';
+  if (it.text) html += '<div class="body">' + esc(it.text) + '</div>';
+  return html + '</article>';
+}
+function pushWall(ev, nLinks) {
+  const k = ev.kind | 0;
+  wall[wallI] = {
+    seq: ++wallSeq, key: kindKey(k), k,
+    pk: String(ev.pubkey || '').slice(0, 16),
+    id: String(ev.id || '').slice(0, 16),
+    t: ev.created_at | 0,
+    tags: tagBrief(ev.tags),
+    text: wallText(ev, nLinks, k)
+  };
+  wallI = (wallI + 1) % WALL_N;
+  if (wallFill < WALL_N) wallFill++;
+  wallDirty = true;
+}
+function renderWall() {
+  const tab = tabById('wall');
+  if (!tab) return;
+  const host = tab.panel;
+  const stick = host.scrollTop < 12;
+  const first = host.querySelector('article');
+  const have = first ? Number(first.dataset.seq) : 0;
+  let html = '';
+  for (let n = 0; n < wallFill; n++) {
+    const it = wall[(wallI - 1 - n + WALL_N) % WALL_N];
+    if (it.seq <= have) break;
+    html += wallArticle(it);
+  }
+  if (html) host.insertAdjacentHTML('afterbegin', html);
+  const wait = host.querySelector('.wait');
+  if (wait && host.querySelector('article')) wait.remove();
+  while (host.children.length > WALL_N) host.lastElementChild.remove();
+  if (!host.children.length) host.innerHTML = '<div class="wait">waiting</div>';
+  if (stick) host.scrollTop = 0;
+  wallDirty = false;
+}
+function handleNostr(ev) {
+  if (!ev || !ev.pubkey || !remember(ev.id)) return;
+  const tags = ev.tags;
+  const draw = kindOn(ev.kind | 0);
+  let n = 0;
+  if (tags) for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    if (tag[0] === 'p' && HEX64.test(tag[1] || '')) {
+      n++;
+      if (draw) ingest(ev.pubkey, tag[1], ev.kind);
+    }
+  }
+  noteMeta(ev, n);
+  pushWall(ev, n);
+  if (!draw) return;
+  if (!n) ingest(ev.pubkey, null, ev.kind);
+}
+function connectLive() {
+  if (!liveWanted || !RELAY) return;
+  setSrc('connecting ' + RELAY);
+  try { ws = new WebSocket(RELAY); } catch (e) { setSrc('bad relay url'); return; }
+  ws.onopen = () => {
+    backoff = 1000; setSrc(RELAY);
+    ws.send(JSON.stringify(['REQ', 'mycelium', { since: Math.floor(Date.now() / 1000) - 2 }]));
+  };
+  ws.onmessage = m => {
+    let d; try { d = JSON.parse(m.data); } catch (e) { return; }
+    if (d[0] === 'EVENT' && d[2]) handleNostr(d[2]);
+  };
+  ws.onerror = () => setSrc('relay error');
+  ws.onclose = () => {
+    ws = null;
+    if (liveWanted) { setSrc('reconnecting…'); setTimeout(connectLive, backoff); backoff = Math.min(backoff * 2, 30000); }
+  };
+}
+function stopLive() {
+  liveWanted = false;
+  if (ws) { try { ws.send(JSON.stringify(['CLOSE', 'mycelium'])); } catch (e) {} ws.close(); ws = null; }
+}
+
+/* ============================ HUD ============================ */
+const $ = id => document.getElementById(id);
+function setSrc(s) {
+  $('h-src').textContent = s.length > 28 ? s.slice(0, 27) + '…' : s;
+  const wait = s.startsWith('connecting') || s.startsWith('reconnecting');
+  const down = s.includes('error') || s.startsWith('bad');
+  $('hud').dataset.link = down ? 'down' : wait ? 'wait' : 'live';
+}
+let hold = false;
+function toggleSpin() {
+  hold = !hold;
+  controls.autoRotate = !hold;
+  const el = $('h-spin');
+  el.textContent = hold ? 'HOLD' : 'SPIN';
+  el.classList.toggle('hold', hold);
+}
+function toggleKind(k) {
+  showKind[k] = !showKind[k];
+  const btn = document.querySelector('#meta .key button[data-kind="' + k + '"]');
+  if (btn) btn.classList.toggle('off', !showKind[k]);
+}
+const KEY_KIND = { Digit1: 1, Digit2: 6, Digit3: 7, Digit4: 9735, Digit5: 3, Digit6: 0 };
+document.querySelectorAll('#meta .key button').forEach(btn => {
+  btn.addEventListener('click', () => toggleKind(Number(btn.dataset.kind)));
+});
+$('h-spin').addEventListener('click', toggleSpin);
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'Space') { e.preventDefault(); toggleSpin(); return; }
+  if (e.code === 'Escape') { setPin(-1); return; }
+  if (e.code === 'BracketLeft') { cycleTab(-1); return; }
+  if (e.code === 'BracketRight') { cycleTab(1); return; }
+  const k = KEY_KIND[e.code];
+  if (k !== undefined) toggleKind(k);
+});
+controls.addEventListener('start', () => { controls.autoRotate = false; });
+controls.addEventListener('end', () => { controls.autoRotate = !hold; });
+
+const rateHist = new Float32Array(48);
+let rateI = 0, rateFill = 0;
+const rateCtx = $('h-rate').getContext('2d');
+function pushRate(v) {
+  rateHist[rateI] = v;
+  rateI = (rateI + 1) % rateHist.length;
+  if (rateFill < rateHist.length) rateFill++;
+}
+function drawRate() {
+  const c = rateCtx, w = c.canvas.width, h = c.canvas.height;
+  c.clearRect(0, 0, w, h);
+  if (!rateFill) return;
+  const start = rateFill < rateHist.length ? 0 : rateI;
+  let max = 1;
+  for (let i = 0; i < rateFill; i++) max = Math.max(max, rateHist[(start + i) % rateHist.length]);
+  c.beginPath();
+  for (let i = 0; i < rateFill; i++) {
+    const v = rateHist[(start + i) % rateHist.length];
+    const x = rateFill === 1 ? 1 : (i / (rateFill - 1)) * (w - 2) + 1;
+    const y = h - 2 - (v / max) * (h - 4);
+    if (i) c.lineTo(x, y); else c.moveTo(x, y);
+  }
+  c.strokeStyle = '#5fffe0';
+  c.lineWidth = 1;
+  c.stroke();
+}
+
+// World units, about 14px at the default camera distance. Far-side nodes are
+// ignored so a click cannot pin an author behind the globe.
+const raycaster = new THREE.Raycaster();
+raycaster.params.Points.threshold = 6;
+const ndc = new THREE.Vector2();
+const _tip = new THREE.Vector3();
+const _view = new THREE.Vector3();
+function nodeVisible(i) {
+  _view.copy(camera.position).addScaledVector(nodeDir[i], -R * 1.04);
+  return nodeDir[i].dot(_view) > 0.02;
+}
+let pinned = -1, pinKey = null, hovered = -1, tipShown = -2, downX = 0, downY = 0, pointing = false;
+function setPin(i) {
+  pinned = i;
+  pinKey = i >= 0 ? nodeKey[i] : null;
+  const row = $('pin-row');
+  if (i < 0 || !pinKey) { row.hidden = true; tipShown = -2; return; }
+  row.hidden = false;
+  const n = meta.authors.get(pinKey) || 0;
+  $('h-pin').textContent = pinKey.slice(0, 8) + (n ? ' · ' + n : '');
+}
+function pickAt(x, y) {
+  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObject(nodePoints, false);
+  for (let i = 0; i < hits.length; i++) {
+    const idx = hits[i].index;
+    if (nBirth[idx] >= 0 && nodeVisible(idx)) return idx;
+  }
+  return -1;
+}
+function placeTip() {
+  const i = pinned >= 0 ? pinned : hovered;
+  const tip = $('tip');
+  if (i < 0 || nBirth[i] < 0 || !nodeVisible(i)) { tip.hidden = true; tipShown = -1; return; }
+  _tip.copy(nodeDir[i]).multiplyScalar(R * 1.04);
+  _tip.project(camera);
+  tip.hidden = false;
+  tip.style.left = ((_tip.x * 0.5 + 0.5) * innerWidth) + 'px';
+  tip.style.top = ((-_tip.y * 0.5 + 0.5) * innerHeight) + 'px';
+  if (tipShown !== i) {
+    tipShown = i;
+    const pk = nodeKey[i] || '';
+    const n = meta.authors.get(pk) || 0;
+    tip.textContent = pk.slice(0, 8) + (n ? ' · ' + n : '');
+  }
+}
+renderer.domElement.addEventListener('pointerdown', e => { pointing = true; downX = e.clientX; downY = e.clientY; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!pointing) return;
+  pointing = false;
+  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+  const i = pickAt(e.clientX, e.clientY);
+  if (i < 0 || i === pinned) setPin(-1);
+  else setPin(i);
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (pointing) return;
+  hovered = pickAt(e.clientX, e.clientY);
+});
+renderer.domElement.addEventListener('pointerleave', () => { hovered = -1; pointing = false; });
+function renderKinds() {
+  const tab = tabById('kinds');
+  if (!tab) return;
+  const rows = [];
+  meta.kinds.forEach((n, k) => rows.push([k, n]));
+  rows.sort((a, b) => b[1] - a[1]);
+  let html = '';
+  for (let i = 0; i < rows.length && i < 48; i++) {
+    const k = rows[i][0], n = rows[i][1];
+    const name = KIND_NAME[k] || '';
+    html += '<article class="ln"><div class="meta">' + k + (name ? '  ' + esc(name) : '') + '</div><div class="body">' + esc(fmtCount(n)) + '</div></article>';
+  }
+  tab.panel.innerHTML = html || '<div class="wait">waiting</div>';
+}
+addTab('wall', 'wall', () => { if (wallDirty || wallFill === 0) renderWall(); });
+addTab('kinds', 'kinds', renderKinds);
+function startLive() {
+  resetQueue();
+  liveWanted = true;
+  connectLive();
+  $('h-mode').textContent = 'LIVE';
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ============================ LOOP ============================ */
+let last = performance.now(), frames = 0, statT = performance.now();
+function tick() {
+  const ms = performance.now();
+  if (document.hidden) { last = ms; return; }
+  const dt = Math.min((ms - last) / 1000, 0.1); last = ms;
+  const t = now(); uTime.value = t;
+
+  pump(t);
+
+  if (dirtyMax >= 0) {
+    setRange(hPosAttr, dirtyMin * VPS * 3, (dirtyMax - dirtyMin + 1) * VPS * 3);
+    setRange(hNrmAttr, dirtyMin * VPS * 3, (dirtyMax - dirtyMin + 1) * VPS * 3);
+    dirtyMin = Infinity; dirtyMax = -1;
+  }
+  if (texDirty) { dataTex.needsUpdate = true; texDirty = false; }
+  if (seatMax >= 0 || pulseMax >= 0) {
+    const attrs = nodeGeom.attributes;
+    let lo = seatMax >= 0 ? seatMin : pulseMin;
+    let hi = seatMax >= 0 ? seatMax : pulseMax;
+    if (pulseMax >= 0) { lo = Math.min(lo, pulseMin); hi = Math.max(hi, pulseMax); }
+    if (seatMax >= 0) {
+      setRange(attrs.position, seatMin * 3, (seatMax - seatMin + 1) * 3);
+      setRange(attrs.aBirth, seatMin, seatMax - seatMin + 1);
+    }
+    setRange(attrs.aFlash, lo, hi - lo + 1);
+    setRange(attrs.aSize, lo, hi - lo + 1);
+    setRange(attrs.aColor, lo * 3, (hi - lo + 1) * 3);
+    seatMin = pulseMin = Infinity; seatMax = pulseMax = -1;
+  }
+
+  if (pinned >= 0 && nodeKey[pinned] !== pinKey) setPin(-1);
+  const wallTab = tabById('wall');
+  if (wallDirty && wallTab && wallTab.active && ms - wallDrawAt > 120) { renderWall(); wallDrawAt = ms; }
+
+  controls.update();
+  camera.updateMatrixWorld();
+  placeTip();
+  renderer.render(scene, camera);
+  frames++;
+
+  if (ms - statT >= 1000) {
+    const s = (ms - statT) / 1000;
+    const rate = Math.round(stats.in / s);
+    $('h-in').textContent = rate;
+    $('h-out').textContent = Math.round(stats.out / s);
+    $('h-fold').textContent = Math.round(stats.fold / s);
+    $('h-q').textContent = qn;
+    $('h-n').textContent = nodeCount + ' / ' + liveHyphae;
+    $('h-fps').textContent = Math.round(frames / s);
+    paintMeta(rate);
+    pushRate(rate);
+    drawRate();
+    placeSun();
+    tipShown = -2;
+    if (pinned >= 0) setPin(pinned);
+    const kindsTab = tabById('kinds');
+    if (kindsTab && kindsTab.active) renderKinds();
+    stats.in = stats.out = stats.fold = 0; frames = 0; statT = ms;
+  }
+}
+setInterval(tick, 1000 / FPS);
+
+/* ============================ BOOT ============================ */
+const mapReady = loadGeo().then(geo => {
+  if (!geo) { $('h-map').textContent = 'offline (graticule only)'; return; }
+  const n = buildMap(geo);
+  $('h-map').textContent = (n / 1000).toFixed(1) + 'k tris';
+}).catch(() => { $('h-map').textContent = 'error'; });
+Promise.race([mapReady, new Promise(r => setTimeout(r, 4000))]).then(() => startLive());
+</script>
+</body>
+</html>
